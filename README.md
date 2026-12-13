@@ -2,6 +2,16 @@
 
 Offline, touch-first Sanskrit formant synthesizer and two-thumb gesture composer.
 
+## Vocal Scene — editable looping piano roll (2026-12-12)
+
+Open **♫ Scene** to load an original eight-beat mantra, svara ascent, or pitch-glide study. Press **Loop** to hear the on-device voice and watch the synchronized playhead. Drag note blocks horizontally for timing and vertically for pitch; drag the right edge for length. Choose **Pitch draw** and drag along the selected note to change its five interpolated bend anchors (±200 cents). Double-click empty grid space to insert a vowel note, or use **＋ Note** on touch devices. The note inspector supports editable Sanskrit/IAST lyrics, MIDI pitch (48–71), beat and length, and shows the parsed phonemes. The PCM waveform lane fills as the engine renders notes.
+
+Edits do not restart the transport: pitch and curve changes retune sounding notes using Web Audio detune; new note triggers are rendered with pitch curves inside the source/filter oscillator, preserving vowel formant centers. Timing, duration and lyric edits affect upcoming note triggers. Deleting a sounding note fades it out. BPM changes preserve beat phase; already sounding durations are not rescaled. Loading a demo or importing typed Sanskrit replaces the scene and stops the current loop. The scene supports up to 24 notes, quarter-beat snapping, browser-local persistence and JSON export. Use **From typed text** to turn up to 16 parsed Sanskrit syllables into a starter melody.
+
+No online voice models, recordings, dependencies or uploads are used. This is an experimental synthesized Sanskrit voice, not an Audimee-quality neural singer or arbitrary-language lyrics engine. Live detune of a currently sounding buffer can temporarily alter formants and duration; the next trigger is rendered at the edited pitch. The waveform lane displays rendered PCM amplitude, not a microphone recording. There is no scene JSON import or scene WAV export in this version.
+
+Regression: `node qa/2026-12-12/test_live_scene.mjs` exercises actual inline source and DSP with a simulated DOM and Web Audio clock. The 23 checks cover score bounds, curve interpolation, finite/nonzero PCM, scheduling, active detune, edits, phase-preserving tempo, stopping and persistence. Browser rendering, mobile interaction, subjective vocal quality and existing full browser regression suites require separate verification.
+
 ## Articulation Studio — timed anatomy and contrast synthesis (2026-11-13)
 
 **◎ Voice** is the default home screen and retains the existing compact Sanskrit keyboard under **⌨ Type**. The sagittal human head, teeth, palate, nasal cavity, tongue, velum, epiglottis, pharynx, larynx and vocal folds are redrawn as an original SVG (no licensed anatomical image copied). Its geometry is an **anatomically informed instructional approximation**; it is **not scaled or registered from an individual human CT/MRI scan**.
