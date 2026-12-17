@@ -41,6 +41,16 @@ try{
  const observed=await page.evaluate(()=>window.__svaraObservedPhases);
  assert.ok(observed.some(p=>['CLOSURE','RELEASE BURST','ASPIRATION','VOWEL ONSET','VOWEL'].includes(p)),'Observed audio-driven pose updates: '+observed.join(','));
  await page.locator('#svaraContrast').click();
+ await page.evaluate(()=>window.SvaraCockpit.activate('scene'));
+ await page.getByText('Svara Beat vocal score',{exact:true}).click();
+ const plan={format:'SvaraVocalTrajectory',version:1,title:'Original test glide',tonicHz:220,duration:.8,path:[{t:0,p:0},{t:.8,p:300}]};
+ await page.locator('#vsVocalFile').setInputFiles({name:'original-score.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(plan))});
+ await page.waitForFunction(()=>!document.getElementById('vsVocalPlay').disabled);
+ await page.locator('#vsVocalPlay').click();
+ await page.waitForFunction(()=>/Singing imported score|Vocal score finished/.test(document.getElementById('vsVocalStatus').textContent));
+ const wav=page.waitForEvent('download');await page.locator('#vsVocalWav').click();assert.equal((await wav).suggestedFilename(),'svara-lab-vocal.wav');
+ const f0=page.waitForEvent('download');await page.locator('#vsVocalF0').click();assert.equal((await f0).suggestedFilename(),'svara-lab-commanded-f0.csv');
+ await page.locator('#vsVocalClear').click();assert.ok(await page.locator('#vsVocalPlay').isDisabled());
  await page.waitForTimeout(100);
  assert.ok(errors.length===0,'Browser page exceptions: '+errors.join('; '));
  const desktop=await browser.newPage({viewport:{width:1440,height:900}});
