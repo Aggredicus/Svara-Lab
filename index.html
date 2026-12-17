@@ -861,7 +861,46 @@ function setupTextPlayback(){const status=$('textPlayStatus');$('playText').addE
  $('exportSpeech').addEventListener('click',()=>{try{const text=composer.text.trim();if(!text)throw Error('Type a Sanskrit phrase first');status.textContent='RENDERING WAV…';const pcm=renderTextPCM(text,{sr:32000,pace:Number($('textSpeed').value)});const blob=new Blob([wavEncode(pcm)],{type:'audio/wav'});download(blob,'SVARA_LAB_TEXT_'+new Date().toISOString().slice(0,10)+'.wav');status.textContent='WAV EXPORTED';}catch(e){status.textContent='EXPORT FAILED';notify(e.message)}});
 }
 
-window.SvaraTest={auditionLetter,runLetterAudit,previewForFlick,transliterateSanskrit,parseSanskritText,renderTextPCM,makeConsonantPCM,segmentFeatures,articulationGesture,vowelOnsetFromConsonant,acceptTypedText,playComposedText,stopComposedText,composeEvents,composerEvent,commitFlick,C_GROUPS,V_GROUPS,MATRAS,SIGNS,getComposer:()=>({...composer,events:[...composer.events]}),setExpression,getExpression:()=>({...performanceState}),getActiveVoices:()=>[...live].map(([id,v])=>({id,source:v.source,expression:v.expression,gain:v.gain,hold:v.hold,vowel:v.vowel})),directionOf,makePCM,wavEncode,readWav,zipFiles,parseZip,crc32,runQA,estimatePitch,sampleDiagnostics,VOWELS,PRESETS,getState:()=>state,select:id=>{state.selected=id;refresh()},renderPads,exportPack,voiceSnapshot,applyPatch};init();
+// Svara Beat bridge: bounded, private continuous vocal trajectories.
+function parseVocalTrajectory(text){
+ if(typeof text!=='string'||text.length>1500000)throw Error('Choose a vocal score under 1.5 MB');
+ const d=JSON.parse(text);
+ if(!d||d.format!=='SvaraVocalTrajectory'||d.version!==1||typeof d.title!=='string'||d.title.length>160||!Number.isFinite(d.tonicHz)||d.tonicHz<55||d.tonicHz>880||!Number.isFinite(d.duration)||d.duration<=0||d.duration>60||!Array.isArray(d.path)||d.path.length<2||d.path.length>20000)throw Error('Invalid Svara Vocal Trajectory v1');
+ let last=-1;const path=d.path.map(q=>{
+ if(!q||!Number.isFinite(q.t)||q.t<0||q.t>d.duration||q.t<=last||!(q.p===null||Number.isFinite(q.p)&&Math.abs(q.p)<=4800))throw Error('Invalid pitch point');
+ if(q.p!==null){const hz=d.tonicHz*2**(q.p/1200);if(hz<65||hz>1100)throw Error('Vocal pitch must remain within 65–1100 Hz')}
+ last=q.t;return {t:q.t,p:q.p}});
+ if(path[0].t!==0||Math.abs(last-d.duration)>1e-7)throw Error('Trajectory must span its declared duration');
+ return {format:d.format,version:1,title:d.title,tonicHz:d.tonicHz,duration:d.duration,path};
+}
+function vocalPitchAt(path,t){
+ if(t<0||t>path.at(-1).t)return null;
+ let lo=0,hi=path.length-1;while(hi-lo>1){const mid=(lo+hi)>>1;if(path[mid].t<=t)lo=mid;else hi=mid}
+ const a=path[lo],b=path[hi];if(t===a.t)return a.p;if(t===b.t)return b.p;
+ return a.p===null||b.p===null?null:lerp(a.p,b.p,(t-a.t)/(b.t-a.t));
+}
+function renderVocalTrajectory(d,vowelId='aa'){
+ d=parseVocalTrajectory(JSON.stringify(d));const v=VOWELS.find(q=>q.id===vowelId);if(!v)throw Error('Unknown vowel');
+ const sr=32000,total=Math.round(sr*d.duration),data=new Float32Array(total),params={...state.params,depth:0,vibrato:0,attack:8,release:25};
+ // Each contiguous voiced span uses the existing Lab source/filter engine;
+ // the pitchAt callback preserves continuous cents rather than quantizing.
+ // Null spans remain digital silence; a single isolated F0 point is not a note.
+ for(let i=0;i<d.path.length-1;){
+  if(d.path[i].p===null||d.path[i+1].p===null){i++;continue}
+  const first=i;while(i<d.path.length-1&&d.path[i+1].p!==null)i++;
+  const start=d.path[first].t,end=d.path[i].t,a=Math.ceil(start*sr),b=Math.min(total,Math.ceil(end*sr));
+  if(b<=a)continue;
+  const pcm=makePCM(v,{sr,params,kind:'one',baseFreq:d.tonicHz,seconds:(b-a)/sr,normalize:true,pitchAt:t=>vocalPitchAt(d.path,Math.min(end,a/sr+t))??d.path[first].p});
+  for(let k=a;k<b;k++)data[k]=.72*pcm.data[k-a];
+ }
+ return {data,sr,kind:'one',midi:state.root,loopStart:0,loopEnd:0};
+}
+function vocalReference(d){
+ d=parseVocalTrajectory(JSON.stringify(d));const rows=['time,hz'];
+ for(let i=0;i<Math.ceil(d.duration/.025);i++){const t=i*.025,p=vocalPitchAt(d.path,t);rows.push(t.toFixed(3)+','+(p===null?'0':(d.tonicHz*2**(p/1200)).toFixed(6)))}
+ return rows.join('\n')+'\n';
+}
+window.SvaraTest={parseVocalTrajectory,vocalPitchAt,renderVocalTrajectory,vocalReference,auditionLetter,runLetterAudit,previewForFlick,transliterateSanskrit,parseSanskritText,renderTextPCM,makeConsonantPCM,segmentFeatures,articulationGesture,vowelOnsetFromConsonant,acceptTypedText,playComposedText,stopComposedText,composeEvents,composerEvent,commitFlick,C_GROUPS,V_GROUPS,MATRAS,SIGNS,getComposer:()=>({...composer,events:[...composer.events]}),setExpression,getExpression:()=>({...performanceState}),getActiveVoices:()=>[...live].map(([id,v])=>({id,source:v.source,expression:v.expression,gain:v.gain,hold:v.hold,vowel:v.vowel})),directionOf,makePCM,wavEncode,readWav,zipFiles,parseZip,crc32,runQA,estimatePitch,sampleDiagnostics,VOWELS,PRESETS,getState:()=>state,select:id=>{state.selected=id;refresh()},renderPads,exportPack,voiceSnapshot,applyPatch};init();
 </script>
 
 
@@ -1316,9 +1355,25 @@ pane.innerHTML='<div class="scene-row"><span class="scene-title">VOCAL SCENE</sp
 '<canvas id="vsCanvas" class="scene-canvas" aria-label="Vocal piano roll. Drag notes, drag right edges to resize, or draw pitch bends. Accessible note controls follow."></canvas>'+
 '<div class="scene-row scene-editor"><label>Note <select id="vsSelect" aria-label="Select note"></select></label><label>Lyric <input id="vsLyric" type="text" maxlength="32"></label><label>Pitch <input id="vsPitch" type="number" min="48" max="71"></label><label>Beat <input id="vsBeat" type="number" min="0" max="7.75" step=".25"></label><label>Length <input id="vsLength" type="number" min=".25" max="8" step=".25"></label><button id="vsSave">↓ Scene JSON</button></div>'+
 '<div class="scene-meta" id="vsInfo">Drag a note to change pitch or timing. Pitch draw edits five contour anchors. Double-click empty grid space to add a note, or use ＋ Note. The PCM lane fills as notes render. Experimental Sanskrit formants, not a sampled singer.</div>';
+const bridge=document.createElement('details');bridge.className='scene-row';bridge.style.display='block';
+bridge.innerHTML='<summary>Svara Beat vocal score</summary><div class="scene-row"><label>Score <input id="vsVocalFile" type="file" accept=".json"></label><label>Vowel <select id="vsVocalVowel"></select></label><button id="vsVocalPlay" disabled>Sing score</button><button id="vsVocalWav" disabled>WAV</button><button id="vsVocalF0" disabled>Commanded F0 CSV</button><button id="vsVocalClear">Clear</button></div><div class="scene-meta" id="vsVocalStatus" role="status">Import a Svara Beat vocal trajectory (up to 60 seconds). Local vowel-only rendition; no lyrics or measured human voice.</div>';
+pane.append(bridge);
 deck.append(pane);
 tab.addEventListener('click',()=>window.SvaraCockpit.activate('scene'));
 const q=id=>document.getElementById('vs'+id),canvas=q('Canvas'),g=canvas.getContext('2d');
+let vocalScore=null,vocalPCM=null,vocalSource=null,vocalEpoch=0;
+q('VocalVowel').replaceChildren(...VOWELS.map(v=>new Option(v.dev+' · '+v.iast,v.id)));q('VocalVowel').value='aa';
+function stopVocal(){vocalEpoch++;if(vocalSource){q('VocalStatus').textContent='Vocal score stopped.';try{vocalSource.stop()}catch(_){}try{vocalSource.disconnect()}catch(_){}vocalSource=null}}
+function vocalButtons(){for(const id of ['VocalPlay','VocalWav','VocalF0'])q(id).disabled=!vocalScore}
+function clearVocal(){stopVocal();vocalScore=null;vocalPCM=null;q('VocalFile').value='';vocalButtons();q('VocalStatus').textContent='No private vocal score loaded.'}
+q('VocalClear').onclick=clearVocal;
+q('VocalFile').onchange=async()=>{stopVocal();const token=++vocalEpoch,f=q('VocalFile').files[0];vocalScore=null;vocalPCM=null;vocalButtons();try{if(!f||f.size>1500000)throw Error('Choose a JSON file up to 1.5 MB');const parsed=parseVocalTrajectory(await f.text());if(token!==vocalEpoch)return;vocalScore=parsed;vocalButtons();q('VocalStatus').textContent=parsed.title+' · '+parsed.duration.toFixed(2)+' s · continuous cents and rests'}catch(e){if(token===vocalEpoch)q('VocalStatus').textContent=e.message}};
+q('VocalVowel').onchange=()=>{stopVocal();vocalPCM=null;if(vocalScore)q('VocalStatus').textContent='Vowel updated; render or play again.'};
+function getVocalPCM(){if(!vocalScore)throw Error('Import a vocal score first');return vocalPCM= vocalPCM||renderVocalTrajectory(vocalScore,q('VocalVowel').value)}
+q('VocalPlay').onclick=async()=>{if(!vocalScore)return;stop();const token=++vocalEpoch;try{await context();if(token!==vocalEpoch)return;stopAll();const pcm=getVocalPCM(),buffer=audioCtx.createBuffer(1,pcm.data.length,pcm.sr);buffer.copyToChannel(pcm.data,0);const source=audioCtx.createBufferSource(),gain=audioCtx.createGain();source.buffer=buffer;gain.gain.value=.65;source.connect(gain).connect(analyser);vocalSource=source;source.onended=()=>{if(vocalSource===source){vocalSource=null;q('VocalStatus').textContent='Vocal score finished.'}source.disconnect();gain.disconnect()};source.start(audioCtx.currentTime+.08);q('VocalStatus').textContent='Singing imported score · '+vocalScore.duration.toFixed(2)+' s'}catch(e){stopVocal();q('VocalStatus').textContent=e.message}};
+q('VocalWav').onclick=()=>{try{download(new Blob([wavEncode(getVocalPCM())],{type:'audio/wav'}),'svara-lab-vocal.wav');q('VocalStatus').textContent='Local synthetic WAV exported.'}catch(e){q('VocalStatus').textContent=e.message}};
+q('VocalF0').onclick=()=>{try{if(!vocalScore)return;download(new Blob([vocalReference(vocalScore)],{type:'text/csv'}),'svara-lab-commanded-f0.csv');q('VocalStatus').textContent='Exported commanded F0 (not acoustically measured).'}catch(e){q('VocalStatus').textContent=e.message}};
+
 const beats=8,low=48,high=71,steps=5,limit=24;
 let bpm=90,notes=[],serial=0,selectedId=null,mode='move',drag=null,running=false,starting=false,epoch=0,origin=0,timer=0,lastScan=0,raf=0,dirty=true;
 const voices=new Map(),fired=new Set(),cache=new Map(),phoneCache=new Map(),waveforms=new Map();
@@ -1350,8 +1405,8 @@ const fade=Math.max(1,Math.min(Math.round(sr*.003),Math.floor(len/2)));for(let j
 const b=audioCtx.createBuffer(1,total,sr);b.copyToChannel(data,0);const peaks=Array.from({length:48},(_,i)=>{let max=0;for(let j=Math.floor(i*total/48);j<Math.floor((i+1)*total/48);j++)max=Math.max(max,Math.abs(data[j]));return max});waveforms.set(n.id,{key,peaks});cache.set(key,{buffer:b,peaks});if(cache.size>40)cache.delete(cache.keys().next().value);return b}
 function schedule(n,at,key){const b=renderNote(n);if(!b)return;const source=audioCtx.createBufferSource(),gain=audioCtx.createGain();source.buffer=b;source.connect(gain).connect(analyser);const now=audioCtx.currentTime,start=Math.max(at,now+.004),end=at+n.length*sec(),offset=Math.max(0,start-at);if(end<=start||offset>=b.duration){source.disconnect();gain.disconnect();return}const fadeIn=Math.min(.008,(end-start)/3),fadeOut=Math.min(.012,(end-start)/3);gain.gain.setValueAtTime(0,start);gain.gain.linearRampToValueAtTime(.38,start+fadeIn);gain.gain.setValueAtTime(.38,end-fadeOut);gain.gain.linearRampToValueAtTime(0,end);const v={id:n.id,source,gain,at:start,end,pitch:n.pitch,curve:n.curve.slice()};voices.set(key,v);source.onended=()=>{if(voices.get(key)===v)voices.delete(key);source.disconnect();gain.disconnect()};source.start(start,offset);source.stop(end+.002)}
 function tick(){if(!running)return;try{const now=audioCtx.currentTime,period=loopSec(),from=Math.max(lastScan,now-.03),to=now+.085,first=Math.max(0,Math.floor((from-origin)/period)),last=Math.max(0,Math.floor((to-origin)/period));for(let k=first;k<=last;k++)for(const n of notes){const at=origin+k*period+n.start*sec(),key=k+':'+n.id;if(at>=from&&at<to&&!fired.has(key)){fired.add(key);schedule(n,at,key)}}lastScan=Math.max(lastScan,to);for(const key of fired)if(Number(key.split(':')[0])<first-1)fired.delete(key)}catch(e){stop();status('Audio error: '+e.message)}}
-async function play(){if(running||starting)return;starting=true;const token=++epoch;try{await context();if(token!==epoch)return;stopAll();if(token!==epoch)return;notes.forEach(renderNote);origin=audioCtx.currentTime+.12;lastScan=audioCtx.currentTime;running=true;fired.clear();timer=setInterval(tick,24);tick();q('Play').textContent='↻ Looping';q('Play').disabled=true;status('Looping · edit live');dirty=true}catch(e){stop();status('Audio unavailable: '+e.message)}finally{if(token===epoch)starting=false}}
-function stop(){epoch++;starting=false;running=false;clearInterval(timer);timer=0;for(const v of voices.values()){try{v.gain.gain.cancelScheduledValues(audioCtx.currentTime);v.gain.gain.setTargetAtTime(0,audioCtx.currentTime,.005);v.source.stop(audioCtx.currentTime+.02)}catch(_){}}voices.clear();fired.clear();q('Play').textContent='▶ Loop';q('Play').disabled=false;dirty=true;status('Stopped')}
+async function play(){if(running||starting)return;stopVocal();starting=true;const token=++epoch;try{await context();if(token!==epoch)return;stopAll();if(token!==epoch)return;notes.forEach(renderNote);origin=audioCtx.currentTime+.12;lastScan=audioCtx.currentTime;running=true;fired.clear();timer=setInterval(tick,24);tick();q('Play').textContent='↻ Looping';q('Play').disabled=true;status('Looping · edit live');dirty=true}catch(e){stop();status('Audio unavailable: '+e.message)}finally{if(token===epoch)starting=false}}
+function stop(){stopVocal();epoch++;starting=false;running=false;clearInterval(timer);timer=0;for(const v of voices.values()){try{v.gain.gain.cancelScheduledValues(audioCtx.currentTime);v.gain.gain.setTargetAtTime(0,audioCtx.currentTime,.005);v.source.stop(audioCtx.currentTime+.02)}catch(_){}}voices.clear();fired.clear();q('Play').textContent='▶ Loop';q('Play').disabled=false;dirty=true;status('Stopped')}
 function setBpm(value){const next=clamp(Math.round(Number(value)||90),45,180);if(running){const now=audioCtx.currentTime,elapsed=(now-origin)/sec();cancelFuture();bpm=next;origin=now-elapsed*sec();lastScan=now+.008}else bpm=next;q('Bpm').value=bpm;persist();dirty=true}
 function metrics(){const r=canvas.getBoundingClientRect(),w=r.width,h=r.height,L=40,T=19,B=42;return {w,h,L,T,B,cw:Math.max(1,w-L-6),rh:Math.max(1,(h-T-B)/(high-low+1))}}
 function xy(n,m){return {x:m.L+n.start/8*m.cw,y:m.T+(high-n.pitch)*m.rh,w:n.length/8*m.cw,h:m.rh}}

@@ -90,3 +90,18 @@ The online-ready `index.html` now provides a **no-page-scroll active studio**: T
 In **Type**, the **Phone keys ON/OFF** switch lets touch devices keep the custom Sanskrit flick keyboard visible. OFF (touchscreen default) temporarily prevents editing the text field so the OS keyboard does not appear; ON restores typing and paste. On desktop, ON is the default. When the system keyboard reduces the visible viewport, the layout compacts without hiding the two Sanskrit thumb pads where space permits. The toggle has been regression-tested even while the composer retains focus and the simulated OSK is open.
 
 See [Phone keyboard guide](./docs/KEYBOARD_GUIDE_v1.7.md), [v1.7 QA report](./qa/2026-10-27/QA_REPORT.md), and [reproducible Playwright keyboard test](./qa/2026-10-27/test_keyboard_public.py). Browser simulation is not a substitute for testing a real phone's installed keyboard. Speaker-reference data and personalized voice parameters remain outside the public repository.
+
+## Svara Beat vocal score bridge
+
+Open **Scene** and expand **Svara Beat vocal score**. Import a local
+`SvaraVocalTrajectory` v1 file exported from Svara Beat's Research panel.
+Choose any vowel, then Sing score; WAV exports the actual existing formant
+synthesis with continuous cents and rests. Commanded F0 CSV exports the
+pitch control reference, not acoustically measured ground truth. Use both
+files in Svara Beat's paired or stress benchmark; the file stays local and
+is not persisted. Clear removes the imported score and cached PCM.
+
+The bridge supports up to 60 seconds, 20,000 points and 65–1100 Hz; split
+longer songs into passages. The rendition is vowel-only, not lyric transcription,
+voice cloning or validated singing. The original Scene editor is unchanged.
+Run `node qa/2026-12-17/test_vocal_trajectory.mjs` for native renderer tests.
