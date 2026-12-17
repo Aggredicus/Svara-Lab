@@ -94,7 +94,7 @@ See [Phone keyboard guide](./docs/KEYBOARD_GUIDE_v1.7.md), [v1.7 QA report](./qa
 ## Svara Beat vocal score bridge
 
 Open **Scene** and expand **Svara Beat vocal score**. Import a local
-\`SvaraVocalTrajectory\` v1 file exported from Svara Beat's Research panel.
+`SvaraVocalTrajectory` v1 file exported from Svara Beat's Research panel.
 Choose any vowel, then Sing score; WAV exports the actual existing formant
 synthesis with continuous cents and rests. Commanded F0 CSV exports the
 pitch control reference, not acoustically measured ground truth. Use both
@@ -104,4 +104,4 @@ is not persisted. Clear removes the imported score and cached PCM.
 The bridge supports up to 60 seconds, 20,000 points and 65–1100 Hz; split
 longer songs into passages. The rendition is vowel-only, not lyric transcription,
 voice cloning or validated singing. The original Scene editor is unchanged.
-Run \`node qa/2026-12-17/test_vocal_trajectory.mjs\` for native renderer tests.
+Run `node qa/2026-12-17/test_vocal_trajectory.mjs` for native renderer tests.
