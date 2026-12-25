@@ -1,5 +1,15 @@
 # VĀṆĪ / SVARA LAB
 
+## Live demos
+
+| Experience | GitHub Pages | Offline source |
+| --- | --- | --- |
+| VĀṆĪ / Svara Lab — Sanskrit voice, articulation and vocal scene | [Launch VĀṆĪ](https://aggredicus.github.io/Svara-Lab/) | [index.html](./index.html) |
+| Svara Play v1.8 — Mobile Flow, rāga, tāla, Sanskrit keyboard and Gāyatrī library | [Launch Svara Play](https://aggredicus.github.io/Svara-Lab/studio/) | [studio/index.html](./studio/index.html) |
+
+These Pages paths correspond to the two applications on `main`; deployment availability may vary. If a hosted page is unavailable, download its HTML source and open it locally (retain the studio directory for companion data). See [Studio documentation](./studio/README.md) for release history.
+
+
 Offline, touch-first Sanskrit formant synthesizer and two-thumb gesture composer.
 
 ## Vocal Scene — editable looping piano roll (2026-12-12)
